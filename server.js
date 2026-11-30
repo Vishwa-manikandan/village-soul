@@ -29,6 +29,8 @@ function sendJson(res, code, body) {
 }
 
 function readJson(req) {
+  // Some hosts (e.g. Vercel) hand over an already parsed JSON body.
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return Promise.resolve(req.body);
   return new Promise((resolve, reject) => {
     let data = '';
     req.on('data', (chunk) => {
@@ -117,7 +119,7 @@ function serveStatic(req, res) {
   });
 }
 
-const server = http.createServer(async (req, res) => {
+async function handle(req, res) {
   const route = req.method + ' ' + new URL(req.url, 'http://localhost').pathname;
   const handler = api[route];
   if (!handler) {
@@ -132,8 +134,13 @@ const server = http.createServer(async (req, res) => {
   } catch (e) {
     return sendJson(res, 400, { error: e.message });
   }
-});
+}
 
-server.listen(PORT, HOST, () => {
-  console.log(`Vilai Sollu running on http://localhost:${PORT}`);
-});
+// Exported for serverless hosts (Vercel) that pass (req, res) to a handler.
+module.exports = handle;
+
+if (require.main === module) {
+  http.createServer(handle).listen(PORT, HOST, () => {
+    console.log(`Vilai Sollu running on http://localhost:${PORT}`);
+  });
+}
