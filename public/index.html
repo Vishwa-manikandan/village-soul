@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0f2a1d" />
+  <title>Vilai Sollu · விலை சொல்லு</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">₹</span>
+      <div>
+        <h1>Vilai Sollu</h1>
+        <p>விலை சொல்லு · today's fair price, in your language</p>
+      </div>
+    </div>
+    <div class="live-badge"><span class="dot"></span> Demo prices · Vellore · Krishnagiri · Koyambedu</div>
+  </header>
+
+  <main class="layout">
+    <section class="phone" aria-label="Voice call">
+      <div class="phone-head">
+        <div>
+          <p class="phone-label">Voice advisor</p>
+          <p class="phone-line">காய்கறி விலை உதவி</p>
+        </div>
+        <div class="phone-time">
+          <span>Today, 6 am</span>
+          <span class="km">3 mandis</span>
+        </div>
+      </div>
+
+      <div class="transcript" id="transcript" aria-live="polite">
+        <div class="bubble assistant">
+          <p class="primary">வணக்கம்! நான் விலை சொல்லு.</p>
+          <p class="secondary">Tap the call button to start. Speak Tamil, Tanglish or English.</p>
+        </div>
+      </div>
+
+      <div class="chips" id="chips" aria-label="Test phrases"></div>
+
+      <div class="call-row">
+        <button id="callBtn" class="call-btn" type="button">Call Vilai Sollu</button>
+        <button id="micBtn" class="mic-btn" type="button" title="Hold to talk (or hold Space)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5V6a3.5 3.5 0 1 0-7 0v5.5A3.5 3.5 0 0 0 12 15Zm6-3.5a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.94V22h2v-2.56a8 8 0 0 0 7-7.94h-2Z"/></svg>
+          <span>Hold</span>
+        </button>
+      </div>
+
+      <div class="keypad" id="keypad" hidden>
+        <button type="button" data-key="1">1 · தக்காளி</button>
+        <button type="button" data-key="2">2 · வெங்காயம்</button>
+        <button type="button" data-key="3">3 · கத்தரிக்காய்</button>
+        <button type="button" data-key="4">4</button>
+        <button type="button" data-key="5">5</button>
+        <button type="button" data-key="6">6</button>
+        <button type="button" data-key="7">7</button>
+        <button type="button" data-key="8">8</button>
+        <button type="button" data-key="9">9</button>
+        <button type="button" data-key="0">0</button>
+        <button type="button" data-key="#">#</button>
+        <button type="button" data-key="1" class="yes">ஆமா · 1</button>
+      </div>
+
+      <form class="type-row" id="typeForm" autocomplete="off">
+        <input id="typeInput" type="text" placeholder="Type instead: 10 crate nattu thakkali…" aria-label="Type a phrase" />
+        <button type="submit">Send</button>
+      </form>
+    </section>
+
+    <aside class="tools">
+      <h2>Test tools</h2>
+      <p class="hint">Every error case can be shown without a noisy market.</p>
+
+      <label class="switch">
+        <input type="checkbox" id="noiseToggle" />
+        <span>Market noise <em>−0.35 confidence</em></span>
+      </label>
+
+      <label class="range">
+        <span>Confidence cap <strong id="capLabel">100%</strong></span>
+        <input type="range" id="confCap" min="0" max="100" value="100" />
+      </label>
+
+      <label class="switch">
+        <input type="checkbox" id="englishOnly" />
+        <span>Speak English only</span>
+      </label>
+
+      <h2>Pilot metrics</h2>
+      <div class="stats" id="stats"></div>
+
+      <button id="endBtn" class="ghost" type="button">End call</button>
+      <p class="hint">Voice input needs Chrome or Edge and https or localhost. Prices are demo data.</p>
+    </aside>
+  </main>
+
+  <script src="/js/engine.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
