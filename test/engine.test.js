@@ -170,3 +170,70 @@ test('a correction in the confirmation step updates the quantity', () => {
   assert.match(r.reply.ta, /40/);
   assert.strictEqual(r.slots.qty, 40);
 });
+
+// ---- regression tests: conversation must not get stuck after advice ----
+test('after advice, a corrected quantity starts a fresh check', () => {
+  const call = E.createCall();
+  call.start();
+  call.handle('10 crate nattu thakkali, medium quality');
+  call.handle('aama');
+  call.handle('tempo irukku');
+  call.handle('trader pathu rupai kekkuraan');
+  const r = call.handle('illa, 40 petti');
+  assert.equal(r.step, 'confirm');
+  assert.equal(r.slots.qty, 40);
+  assert.equal(call.handle('aama').step, 'tempo');
+});
+
+test('after advice, a new crop resets the details', () => {
+  const call = E.createCall();
+  call.start();
+  call.handle('10 crate nattu thakkali');
+  call.handle('aama');
+  call.handle('tempo illa');
+  const r = call.handle('5 petti kathirikai');
+  assert.equal(r.step, 'confirm');
+  assert.equal(r.slots.crop, 'brinjal');
+});
+
+test('unknown crop is explained, not ignored', () => {
+  const call = E.createCall();
+  call.start();
+  const r = call.handle('carrot rate enna');
+  assert.match(r.reply.en, /only cover tomato, onion and brinjal/);
+});
+
+test('gibberish twice switches to the keypad', () => {
+  const call = E.createCall();
+  call.start();
+  assert.equal(call.handle('blah blah').event, 'not-understood');
+  assert.equal(call.handle('blah blah').event, 'keypad-fallback');
+});
+
+test('offer before crop is kept until the crop is known', () => {
+  const call = E.createCall();
+  call.start();
+  assert.equal(call.handle('vyabari 10 rupai kekkuraan').step, 'details');
+  const r = call.handle('kathirikai');
+  assert.equal(r.event, 'deal');
+});
+
+test('out-of-range offer read back, then confirmed', () => {
+  const call = E.createCall();
+  call.start();
+  call.handle('10 crate nattu thakkali');
+  call.handle('aama');
+  call.handle('tempo irukku');
+  assert.equal(call.handle('trader 500 rupai').event, 'readback');
+  assert.equal(call.handle('aama').event, 'deal');
+});
+
+test('clear speech during keypad mode returns to voice', () => {
+  const call = E.createCall();
+  call.start();
+  call.handle('x', { confidence: 0.2 });
+  assert.equal(call.handle('x', { confidence: 0.2 }).event, 'keypad-fallback');
+  const r = call.handle('10 petti vengayam', { confidence: 0.95 });
+  assert.equal(r.step, 'confirm');
+  assert.equal(r.keypad, false);
+});

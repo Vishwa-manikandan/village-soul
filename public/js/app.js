@@ -21,6 +21,8 @@
 
   const PHRASES = [
     '10 crate nattu thakkali, medium quality',
+    'illa, 40 petti',
+    'carrot rate enna',
     'irupathu anju petti vengayam',
     'aama',
     'tempo irukku',
@@ -267,7 +269,7 @@
   PHRASES.forEach(function (phrase) {
     const button = el('button', null, phrase);
     button.type = 'button';
-    button.addEventListener('click', function () { send(phrase, 'text', 1); });
+    button.addEventListener('click', function () { send(phrase, 'text', computeConfidence(0.9)); });
     chips.appendChild(button);
   });
 
@@ -281,7 +283,8 @@
     event.preventDefault();
     const text = typeInput.value;
     typeInput.value = '';
-    send(text, 'text', 1);
+    // typed test input goes through the same noise / confidence settings as the mic
+    send(text, 'text', computeConfidence(0.9));
   });
 
   confCap.addEventListener('input', function () {

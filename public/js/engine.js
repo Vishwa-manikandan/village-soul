@@ -75,6 +75,7 @@
   const AFFIRM = ['aama', 'aamaa', 'aam', 'ammam', 'yes', 'ya', 'sari', 'seri', 'ok', 'okay', 'correct', 'சரி', 'ஆமா', 'ஆம்'];
   const DENY = ['illa', 'illai', 'ila', 'no', 'இல்லை', 'இல்ல', 'வேண்டாம்'];
   const CLOSE = ['podhum', 'pothum', 'போதும்', 'nandri', 'நன்றி', 'thanks', 'thank', 'bye'];
+  const OTHER_CROPS = ['carrot', 'potato', 'urulai', 'beans', 'cabbage', 'banana', 'chilli', 'chili', 'milagai', 'beetroot', 'cauliflower', 'vendakkai', 'drumstick', 'murungai', 'mango', 'coconut', 'thengai', 'garlic', 'poondu', 'கேரட்', 'உருளை', 'பீன்ஸ்', 'வாழை', 'மிளகாய்', 'வெண்டை', 'முருங்கை', 'தேங்காய்', 'பூண்டு'];
   const RUPEE_WORDS = ['rupai', 'rubai', 'rupee', 'rupees', 'rooba', 'ரூபாய்', '₹'];
 
   const GREETING = {
@@ -97,6 +98,15 @@
   const KEYPAD_PROMPT = {
     ta: 'கீபேட் பயன்படுத்துங்கள்: 1 தக்காளி, 2 வெங்காயம், 3 கத்தரிக்காய்.',
     en: 'Use the keypad: 1 tomato, 2 onion, 3 brinjal.',
+  };
+  const UNKNOWN_CROP = {
+    ta: 'இப்போதைக்கு தக்காளி, வெங்காயம், கத்தரிக்காய் மட்டும் தான். எந்த காய் சொல்லுங்கள்.',
+    en: 'Right now I only cover tomato, onion and brinjal. Which one?',
+  };
+  const NOT_UNDERSTOOD = { ta: 'புரியவில்லை.', en: "I didn't understand." };
+  const ASK_OFFER = {
+    ta: 'வியாபாரி கிலோவுக்கு எவ்வளவு கேட்கிறார்? உதாரணம்: பத்து ரூபாய்.',
+    en: 'How much per kilo is the trader offering? For example: pathu rupai.',
   };
   const NEGOTIATE_HINT = {
     ta: 'வியாபாரி விலை சொன்னா, எவ்வளவு கேக்குறாரு என்று சொல்லுங்கள்.',
@@ -212,7 +222,9 @@
       affirm: hasWord(norm, AFFIRM),
       deny: hasWord(norm, DENY),
       close: hasWord(norm, CLOSE),
+      unknownCrop: false,
     };
+    out.unknownCrop = !out.crop && hasWord(norm, OTHER_CROPS);
 
     if (/\btempo\b/.test(norm) || norm.indexOf('டெம்போ') !== -1 || norm.indexOf('வாகனம்') !== -1) {
       out.hasTempo = !(out.deny || /\bno\b/.test(norm) || norm.indexOf('இல்லை') !== -1);
@@ -365,6 +377,8 @@
       keypadStage: 'crop',
       keypadQty: '',
       pendingBigQty: false,
+      pendingOffer: null,
+      readbackOffer: null,
       lastAdvice: null,
       done: false,
     };
@@ -501,6 +515,33 @@
       return snapshot(state.step, currentPrompt(), 'understood');
     }
 
+    function resetSlots() {
+      state.slots = { crop: null, variety: null, grade: null, qty: null, unit: null };
+      state.lastAdvice = null;
+    }
+
+    // Input that could not be understood counts like a mishearing: never guess,
+    // and after two in a row switch to the keypad.
+    function misheard(prefix) {
+      state.failures += 1;
+      if (state.failures >= 2) {
+        state.failures = 0;
+        state.keypad = true;
+        state.keypadStage = state.slots.crop ? 'qty' : 'crop';
+        return snapshot('keypad', KEYPAD_PROMPT, 'keypad-fallback', { keypad: true });
+      }
+      const prompt = currentPrompt();
+      return snapshot(state.step, { ta: prefix.ta + ' ' + prompt.ta, en: prefix.en + ' ' + prompt.en },
+        prefix === NOT_HEARD ? 'not-heard' : 'not-understood');
+    }
+
+    function dealReply(offer) {
+      const deal = evaluateDeal(state.slots, offer);
+      state.step = 'negotiate';
+      state.failures = 0;
+      return snapshot('negotiate', deal.message, 'deal', { deal: deal });
+    }
+
     function handle(text, options) {
       const opts = options || {};
       const confidence = typeof opts.confidence === 'number' ? opts.confidence : 1;
@@ -508,23 +549,36 @@
 
       if (state.done) return snapshot('done', THANKS, 'end');
       if (!raw) return handleSilence();
-      if (state.keypad) return handleKeypad(raw);
-
-      if (confidence < MIN_CONFIDENCE) {
-        state.failures += 1;
-        if (state.failures >= 2) {
-          state.keypad = true;
-          state.keypadStage = state.slots.crop ? 'qty' : 'crop';
-          return snapshot('keypad', KEYPAD_PROMPT, 'keypad-fallback', { keypad: true });
-        }
-        const prompt = currentPrompt();
-        return snapshot(state.step, {
-          ta: NOT_HEARD.ta + ' ' + prompt.ta,
-          en: NOT_HEARD.en + ' ' + prompt.en,
-        }, 'not-heard');
+      if (state.keypad) {
+        if (/^[0-9#*]+$/.test(raw)) return handleKeypad(raw);
+        // still noisy: stay on the keypad
+        if (confidence < MIN_CONFIDENCE) return snapshot('keypad', KEYPAD_PROMPT, 'keypad', { keypad: true });
+        // clear speech again: go back to voice
+        state.keypad = false;
+        state.keypadStage = 'crop';
+        state.keypadQty = '';
       }
 
+      if (confidence < MIN_CONFIDENCE) return misheard(NOT_HEARD);
+
       const u = parseUtterance(raw);
+
+      if (state.readbackOffer !== null) {
+        const pending = state.readbackOffer;
+        state.readbackOffer = null;
+        if (u.affirm && !u.deny) {
+          if (state.slots.crop) return dealReply(pending);
+          state.pendingOffer = pending;
+          state.step = 'details';
+          return snapshot('details', ASK_CROP, 'understood');
+        }
+        if (u.deny && !u.offer) return snapshot(state.step, ASK_OFFER, 'understood');
+      }
+
+      if (u.unknownCrop && !u.crop) {
+        state.failures = 0;
+        return snapshot(state.step, UNKNOWN_CROP, 'understood');
+      }
 
       if (state.pendingBigQty) {
         state.pendingBigQty = false;
@@ -540,19 +594,32 @@
       if (u.offer) {
         const slots = mergeSlots(u);
         if (u.offer < 1 || u.offer > 100) {
+          state.readbackOffer = u.offer;
           return snapshot(state.step, {
             ta: '₹' + u.offer + ' — சரியா? கிலோ விலை 1 முதல் 100 வரை இருக்கும்.',
             en: '₹' + u.offer + ' — is that right? A price should be between ₹1 and ₹100 per kg.',
           }, 'readback', { readback: true });
         }
-        const deal = evaluateDeal(slots, u.offer);
-        state.step = 'negotiate';
-        state.failures = 0;
-        return snapshot('negotiate', deal.message, 'deal', { deal: deal });
+        if (!slots.crop) {
+          state.pendingOffer = u.offer;
+          state.step = 'details';
+          return snapshot('details', ASK_CROP, 'understood');
+        }
+        return dealReply(u.offer);
       }
 
       if (state.step === 'greeting' || state.step === 'details') {
+        if (!(u.crop || u.qty || u.variety || u.grade)) {
+          if (u.close) return finish();
+          return misheard(NOT_UNDERSTOOD);
+        }
         mergeSlots(u);
+        state.failures = 0;
+        if (state.pendingOffer !== null && state.slots.crop) {
+          const pending = state.pendingOffer;
+          state.pendingOffer = null;
+          return dealReply(pending);
+        }
         return advanceAfterSlots();
       }
 
@@ -562,23 +629,30 @@
           mergeSlots(u);
           return advanceAfterSlots();
         }
-        if (u.deny) return askMissing();
-        return snapshot('confirm', {
-          ta: 'சரியா? ஆமா அல்லது இல்லை சொல்லுங்கள்.',
-          en: 'Is that right? Please say yes or no.',
-        }, 'not-understood');
+        if (u.deny) { resetSlots(); return askMissing(); }
+        return misheard({ ta: 'சரியா? ஆமா அல்லது இல்லை சொல்லுங்கள்.', en: 'Is that right? Please say yes or no.' });
       }
 
       if (state.step === 'tempo') {
         if (u.hasTempo === true || u.affirm) return bestMarket(true);
         if (u.hasTempo === false || u.deny) return bestMarket(false);
-        return snapshot('tempo', TEMPO_PROMPT, 'not-understood');
+        return misheard(NOT_UNDERSTOOD);
       }
 
       if (u.close) return finish();
-      state.step = 'negotiate';
-      state.failures = 0;
-      return snapshot('negotiate', NEGOTIATE_HINT, 'understood');
+      // After advice: a new crop, a corrected quantity or grade starts a fresh check.
+      if (u.crop || u.qty || u.variety || u.grade) {
+        if (u.crop && u.crop !== state.slots.crop) resetSlots();
+        mergeSlots(u);
+        state.failures = 0;
+        return advanceAfterSlots();
+      }
+      if (u.deny) return finish();
+      if (u.affirm) {
+        state.failures = 0;
+        return snapshot('negotiate', NEGOTIATE_HINT, 'understood');
+      }
+      return misheard(NOT_UNDERSTOOD);
     }
 
     function advanceAfterSlots() {
