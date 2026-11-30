@@ -212,6 +212,7 @@ h1 { margin: 0; font-size: 19px; letter-spacing: 0.2px; }
 
 .mic-btn svg { width: 22px; height: 22px; fill: currentColor; }
 .mic-btn span { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.mic-btn span small { display: block; font-size: 9.5px; letter-spacing: 0.04em; text-transform: none; margin-top: 1px; }
 .mic-btn.listening { border-color: var(--red); box-shadow: 0 0 0 4px rgba(239, 107, 107, 0.18); color: var(--red); animation: pulse 1.1s infinite; }
 .mic-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
@@ -295,9 +296,9 @@ h1 { margin: 0; font-size: 19px; letter-spacing: 0.2px; }
 .range strong { color: var(--amber); font-weight: 600; }
 .range input { width: 100%; accent-color: var(--green); }
 
-.select-row { display: grid; gap: 6px; font-size: 13.5px; }
+.select { display: grid; gap: 6px; font-size: 13.5px; }
 
-.select-row select {
+.select select {
   font: inherit;
   font-size: 13px;
   padding: 9px 10px;
@@ -354,6 +355,14 @@ h1 { margin: 0; font-size: 19px; letter-spacing: 0.2px; }
 }
 
 .ghost:hover { color: var(--text); border-color: rgba(239, 107, 107, 0.45); }
+
+.ghost.soft {
+  border-color: rgba(52, 196, 124, 0.35);
+  background: rgba(52, 196, 124, 0.1);
+  color: var(--text);
+}
+
+.ghost.soft:hover { border-color: rgba(52, 196, 124, 0.6); }
 
 @media (max-width: 880px) {
   .layout { grid-template-columns: minmax(0, 1fr); }

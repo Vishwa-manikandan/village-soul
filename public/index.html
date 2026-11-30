@@ -35,7 +35,7 @@
       <div class="transcript" id="transcript" aria-live="polite">
         <div class="bubble assistant">
           <p class="primary">வணக்கம்! நான் விலை சொல்லு.</p>
-          <p class="secondary">Tap the call button to start. Speak Tamil, Tanglish or English.</p>
+          <p class="secondary">Tap the call button to start. Choose Tamil or English, then hold the mic (or the Space bar) and speak.</p>
         </div>
       </div>
 
@@ -43,9 +43,9 @@
 
       <div class="call-row">
         <button id="callBtn" class="call-btn" type="button">Call Vilai Sollu</button>
-        <button id="micBtn" class="mic-btn" type="button" title="Hold to talk (or hold Space)">
+        <button id="micBtn" class="mic-btn" type="button" title="Hold to talk, or hold the Space bar">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5V6a3.5 3.5 0 1 0-7 0v5.5A3.5 3.5 0 0 0 12 15Zm6-3.5a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.94V22h2v-2.56a8 8 0 0 0 7-7.94h-2Z"/></svg>
-          <span>Hold</span>
+          <span>Hold<small>or Space</small></span>
         </button>
       </div>
 
@@ -84,7 +84,8 @@
         <input type="range" id="confCap" min="0" max="100" value="100" />
       </label>
 
-      <label class="select-row">
+      <h2>Language &amp; voice</h2>
+      <label class="select">
         <span>Call language</span>
         <select id="langSelect">
           <option value="ask" selected>Ask at the start of each call</option>
@@ -92,13 +93,12 @@
           <option value="en">English</option>
         </select>
       </label>
-
-      <label class="select-row">
+      <label class="select">
         <span>Voice</span>
         <select id="voiceSelect"></select>
       </label>
-      <p class="voice-status" id="voiceStatus"></p>
-      <button id="testVoiceBtn" class="ghost" type="button">Test the voice</button>
+      <p class="voice-status" id="voiceStatus" aria-live="polite"></p>
+      <button id="testVoiceBtn" class="ghost soft" type="button">Test voice</button>
 
       <h2>Pilot metrics</h2>
       <div class="stats" id="stats"></div>
