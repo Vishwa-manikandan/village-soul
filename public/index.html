@@ -84,10 +84,21 @@
         <input type="range" id="confCap" min="0" max="100" value="100" />
       </label>
 
-      <label class="switch">
-        <input type="checkbox" id="englishOnly" />
-        <span>Speak English only</span>
+      <label class="select-row">
+        <span>Call language</span>
+        <select id="langSelect">
+          <option value="ask" selected>Ask at the start of each call</option>
+          <option value="ta">தமிழ் · Tamil</option>
+          <option value="en">English</option>
+        </select>
       </label>
+
+      <label class="select-row">
+        <span>Voice</span>
+        <select id="voiceSelect"></select>
+      </label>
+      <p class="voice-status" id="voiceStatus"></p>
+      <button id="testVoiceBtn" class="ghost" type="button">Test the voice</button>
 
       <h2>Pilot metrics</h2>
       <div class="stats" id="stats"></div>

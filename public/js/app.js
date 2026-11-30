@@ -15,7 +15,10 @@
   const noiseToggle = $('noiseToggle');
   const confCap = $('confCap');
   const capLabel = $('capLabel');
-  const englishOnly = $('englishOnly');
+  const langSelect = $('langSelect');
+  const voiceSelect = $('voiceSelect');
+  const voiceStatus = $('voiceStatus');
+  const testVoiceBtn = $('testVoiceBtn');
   const statsBox = $('stats');
   const endBtn = $('endBtn');
 
@@ -38,6 +41,10 @@
   let failures = 0;
   let audioCtx = null;
   let noiseNode = null;
+  let callLang = null;        // 'ta' or 'en' once chosen for this call
+  let choosingLang = false;   // true while the call asks "Tamil or English?"
+  let warnedNoVoice = false;
+  let wantListening = false;
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -57,22 +64,152 @@
 
   // ---------- speech output ----------
 
-  function tamilVoice() {
-    if (!('speechSynthesis' in window)) return null;
-    const voices = window.speechSynthesis.getVoices() || [];
-    return voices.find((v) => v.lang && v.lang.toLowerCase().indexOf('ta') === 0) || null;
+  // Which language the call speaks: chosen at the start of the call, or set in Test tools.
+  function activeLang() {
+    if (callLang) return callLang;
+    return langSelect.value === 'en' ? 'en' : 'ta';
+  }
+
+  function allVoices() {
+    if (!('speechSynthesis' in window)) return [];
+    return window.speechSynthesis.getVoices() || [];
+  }
+
+  function voicesFor(lang) {
+    const prefix = lang === 'en' ? 'en' : 'ta';
+    const list = allVoices().filter(function (v) { return v.lang && v.lang.toLowerCase().indexOf(prefix) === 0; });
+    // prefer Indian voices, then natural/online voices
+    return list.sort(function (a, b) {
+      const score = function (v) {
+        return (/-in$/i.test(v.lang) ? 2 : 0) + (/natural|online|google/i.test(v.name) ? 1 : 0);
+      };
+      return score(b) - score(a);
+    });
+  }
+
+  function pickVoice(lang) {
+    const chosen = voiceSelect.value;
+    const list = voicesFor(lang);
+    if (chosen && chosen !== 'auto') {
+      const match = list.find(function (v) { return v.name === chosen; });
+      if (match) return match;
+    }
+    return list[0] || null;
+  }
+
+  function refreshVoices() {
+    const lang = activeLang();
+    const list = voicesFor(lang);
+    const previous = voiceSelect.value;
+    voiceSelect.textContent = '';
+    const auto = el('option', null, list.length ? 'Auto (best ' + (lang === 'ta' ? 'Tamil' : 'English') + ' voice)' : 'No ' + (lang === 'ta' ? 'Tamil' : 'English') + ' voice found');
+    auto.value = 'auto';
+    voiceSelect.appendChild(auto);
+    list.forEach(function (v) {
+      const opt = el('option', null, v.name + ' (' + v.lang + ')');
+      opt.value = v.name;
+      voiceSelect.appendChild(opt);
+    });
+    if (list.some(function (v) { return v.name === previous; })) voiceSelect.value = previous;
+
+    const tamil = voicesFor('ta');
+    if (!('speechSynthesis' in window)) {
+      setVoiceStatus('This browser cannot speak. Replies are shown as text.', true);
+    } else if (lang === 'ta' && !tamil.length) {
+      setVoiceStatus('No Tamil voice in this browser, so replies are spoken in English. Open this page in Microsoft Edge (it has Tamil voices: Pallavi, Valluvar), or Chrome on Android. On a Mac, add the Tamil voice "Vani" in System Settings → Accessibility → Spoken Content.', true);
+    } else if (lang === 'ta') {
+      setVoiceStatus('Tamil voice ready: ' + (pickVoice('ta') || tamil[0]).name, false);
+    } else {
+      setVoiceStatus('English voice ready: ' + ((pickVoice('en') || {}).name || 'browser default'), false);
+    }
+  }
+
+  function setVoiceStatus(text, warn) {
+    voiceStatus.textContent = text;
+    voiceStatus.classList.toggle('warn', !!warn);
+  }
+
+  // Speak one or more [text, lang] parts in order.
+  function speakParts(parts) {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    parts.forEach(function (part) {
+      const text = part[0];
+      const lang = part[1];
+      if (!text) return;
+      const voice = pickVoice(lang);
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = voice ? voice.lang : (lang === 'ta' ? 'ta-IN' : 'en-IN');
+      if (voice) utterance.voice = voice;
+      utterance.rate = lang === 'ta' ? 0.9 : 0.95;
+      window.speechSynthesis.speak(utterance);
+    });
   }
 
   function speak(ta, en) {
-    if (!('speechSynthesis' in window)) return;
-    const voice = tamilVoice();
-    const useTamil = !!voice && !englishOnly.checked;
-    const utterance = new SpeechSynthesisUtterance(useTamil ? ta : en);
-    utterance.lang = useTamil ? 'ta-IN' : 'en-IN';
-    if (useTamil) utterance.voice = voice;
-    utterance.rate = 0.95;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
+    const lang = activeLang();
+    if (lang === 'ta' && voicesFor('ta').length) return speakParts([[ta, 'ta']]);
+    if (lang === 'ta' && !warnedNoVoice) {
+      warnedNoVoice = true;
+      addBubble('system', 'No Tamil voice in this browser, so replies are spoken in English. Use Microsoft Edge for the Tamil voice.', '');
+    }
+    speakParts([[en, 'en']]);
+  }
+
+  function addReply(reply) {
+    // the chosen language is shown first, the other as a small translation
+    if (activeLang() === 'en') return addBubble('assistant', reply.en, reply.ta);
+    return addBubble('assistant', reply.ta, reply.en);
+  }
+
+  // ---------- language choice at the start of the call ----------
+
+  const LANG_PROMPT = {
+    ta: 'வணக்கம்! தமிழில் பேச, "தமிழ்" என்று சொல்லுங்கள் அல்லது 1 அழுத்துங்கள்.',
+    en: 'Hello! For English, say "English" or press 2.',
+  };
+  const TAMIL_WORDS = ['tamil', 'thamizh', 'tamizh', 'thamil', 'தமிழ்', 'ஒன்று', 'ஒன்னு', 'onnu', 'one'];
+  const ENGLISH_WORDS = ['english', 'inglish', 'ingilish', 'angilam', 'ஆங்கிலம்', 'இங்கிலீஷ்', 'இங்கிலிஷ்', 'இங்கிலீசு', 'rendu', 'இரண்டு', 'ரெண்டு', 'two'];
+
+  function detectLang(text) {
+    const t = String(text || '').toLowerCase().trim();
+    if (t === '1') return 'ta';
+    if (t === '2') return 'en';
+    const has = function (words) {
+      return words.some(function (w) {
+        if (/[஀-௿]/.test(w)) return t.indexOf(w) !== -1;
+        return new RegExp('(^|[^a-z])' + w + '([^a-z]|$)').test(t);
+      });
+    };
+    if (has(ENGLISH_WORDS)) return 'en';
+    if (has(TAMIL_WORDS)) return 'ta';
+    return null;
+  }
+
+  function askLanguage() {
+    choosingLang = true;
+    const bubble = addBubble('assistant', LANG_PROMPT.ta, LANG_PROMPT.en);
+    const row = el('div', 'lang-choice');
+    [['ta', 'தமிழ் · Tamil'], ['en', 'English']].forEach(function (option) {
+      const b = el('button', null, option[1]);
+      b.type = 'button';
+      b.addEventListener('click', function () { if (choosingLang) chooseLanguage(option[0], true); });
+      row.appendChild(b);
+    });
+    bubble.appendChild(row);
+    const parts = [];
+    if (voicesFor('ta').length) parts.push([LANG_PROMPT.ta, 'ta']);
+    parts.push([LANG_PROMPT.en, 'en']);
+    speakParts(parts);
+  }
+
+  function chooseLanguage(lang, greet) {
+    choosingLang = false;
+    callLang = lang;
+    refreshVoices();
+    addBubble('system', lang === 'ta' ? 'Language: தமிழ் (Tamil)' : 'Language: English', '');
+    const greeting = session.start();
+    if (greet) render(greeting, 'greeting', true);
   }
 
   // ---------- server plumbing ----------
@@ -127,13 +264,15 @@
     }
     session = E.createCall();
     failures = 0;
-    render(session.start(), 'greeting', true);
+    callLang = null;
+    if (langSelect.value === 'ask') askLanguage();
+    else chooseLanguage(langSelect.value, true);
     callBtn.textContent = 'On call';
     callBtn.classList.add('live');
   }
 
   function render(result, source, firstTry) {
-    addBubble('assistant', result.reply.ta, result.reply.en);
+    addReply(result.reply);
     speak(result.reply.ta, result.reply.en);
     keypad.hidden = !result.keypad;
     postEvent(result.event, source, {
@@ -149,6 +288,9 @@
     session = null;
     callId = null;
     failures = 0;
+    callLang = null;
+    choosingLang = false;
+    refreshVoices();
     callBtn.textContent = 'Call Vilai Sollu';
     callBtn.classList.remove('live');
     keypad.hidden = true;
@@ -169,6 +311,12 @@
     if (!session) return;
 
     addBubble('farmer', clean, source === 'speech' ? 'voice' : '');
+    if (choosingLang) {
+      const lang = detectLang(clean);
+      if (lang) { chooseLanguage(lang, true); return; }
+      // not a language answer (e.g. a test phrase): continue in Tamil and handle it
+      chooseLanguage('ta', false);
+    }
     const result = session.handle(clean, { confidence: confidence, source: source });
     const firstTry = result.event === 'understood' && failures === 0;
     if (result.event === 'not-heard' || result.event === 'not-understood') failures += 1;
@@ -197,6 +345,8 @@
     recognition.onstart = function () {
       listening = true;
       micBtn.classList.add('listening');
+      // released before the mic was ready: stop straight away
+      if (!wantListening) { try { recognition.stop(); } catch (err) { /* already stopping */ } }
     };
 
     recognition.onend = function () {
@@ -233,13 +383,23 @@
   }
 
   function startMic(event) {
-    event.preventDefault();
-    if (!recognition || listening) return;
-    if (!session) startCall();
-    try { recognition.start(); } catch (err) { /* already starting */ }
+    if (event) event.preventDefault();
+    if (!recognition || listening || wantListening) return;
+    wantListening = true;
+    // farmer starts talking: stop the assistant (barge-in)
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    const begin = function () {
+      if (!wantListening) return;
+      // listen in the call's language; Tamil recognition also understands Tanglish
+      recognition.lang = choosingLang || activeLang() === 'ta' ? 'ta-IN' : 'en-IN';
+      try { recognition.start(); } catch (err) { /* already starting */ }
+    };
+    if (!session) startCall().then(begin);
+    else begin();
   }
 
   function stopMic() {
+    wantListening = false;
     if (recognition && listening) {
       try { recognition.stop(); } catch (err) { /* already stopping */ }
     }
@@ -257,14 +417,24 @@
   micBtn.addEventListener('pointerleave', stopMic);
   micBtn.addEventListener('pointercancel', stopMic);
 
+  // Hold the Space bar to talk, wherever the focus is (except while typing in a box).
+  function isTypingField(target) {
+    if (!target) return false;
+    const tag = target.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return true;
+    return tag === 'INPUT' && !['checkbox', 'radio', 'range', 'button', 'submit'].includes(target.type);
+  }
   document.addEventListener('keydown', function (event) {
-    if (event.code === 'Space' && event.target === document.body) {
-      if (!event.repeat) startMic(event);
-    }
+    if (event.code !== 'Space' || isTypingField(event.target)) return;
+    event.preventDefault();             // stop Space from "clicking" a focused button or scrolling
+    if (!event.repeat) startMic(event);
   });
   document.addEventListener('keyup', function (event) {
-    if (event.code === 'Space' && event.target === document.body) stopMic();
+    if (event.code !== 'Space' || isTypingField(event.target)) return;
+    event.preventDefault();
+    stopMic();
   });
+  window.addEventListener('blur', stopMic);
 
   PHRASES.forEach(function (phrase) {
     const button = el('button', null, phrase);
@@ -318,9 +488,24 @@
     endCall();
   });
 
+  langSelect.addEventListener('change', function () {
+    if (session && !choosingLang && langSelect.value !== 'ask') callLang = langSelect.value;
+    warnedNoVoice = false;
+    refreshVoices();
+  });
+  voiceSelect.addEventListener('change', refreshVoices);
+  testVoiceBtn.addEventListener('click', function () {
+    const lang = activeLang();
+    if (lang === 'ta' && voicesFor('ta').length) speakParts([['வணக்கம்! இன்று தக்காளி விலை கிலோ 15 ரூபாய்.', 'ta']]);
+    else speakParts([['Hello! Today tomato is 15 rupees a kilo.', 'en']]);
+  });
+
   if ('speechSynthesis' in window) {
-    window.speechSynthesis.getVoices();
-    window.speechSynthesis.onvoiceschanged = function () { /* voices loaded */ };
+    refreshVoices();
+    window.speechSynthesis.onvoiceschanged = refreshVoices;
+    setTimeout(refreshVoices, 800);   // some browsers load voices late
+  } else {
+    refreshVoices();
   }
 
   capLabel.textContent = confCap.value + '%';
