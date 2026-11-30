@@ -15,6 +15,14 @@ Open **http://localhost:3000**. No `.env` file and no API keys are needed.
 
 Without Docker: `node server.js` (Node 18+). Tests: `npm test`.
 
+## Language and voice
+
+- Each call starts by asking **Tamil or English**: say "தமிழ்" / "English", press 1 / 2, or tap a button. You can also fix the language in **Test tools → Call language**.
+- Tamil calls listen in Tamil (ta-IN, which also understands Tanglish); English calls listen in English (en-IN).
+- Replies are spoken with the browser's own voices (no API keys). **Tamil speech needs a Tamil voice on the device**: Microsoft **Edge** has Tamil voices (Pallavi, Valluvar), and so does **Chrome on Android**. On a Mac, add "Vani" under System Settings → Accessibility → Spoken Content. Desktop Chrome usually has no Tamil voice; the app then says so and speaks the English translation.
+- **Test tools → Voice** lists every voice the browser has, and **Test voice** plays a sample.
+- **Hold the mic button, or hold the Space bar**, to talk. Release to send.
+
 ## How to try it
 
 1. Tap the green **call** button. Vilai Sollu greets you in Tamil.
