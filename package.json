@@ -1,0 +1,12 @@
+{
+  "name": "vilai-sollu",
+  "version": "1.0.0",
+  "description": "Voice-first market price advisor for small farmers in Tamil Nadu: speak Tamil, get today's fair price.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}
